@@ -1,0 +1,54 @@
+# no-comments
+
+Keeps a repository free of code comments. Adopt it with `.no-comments.json` at the repo root; the
+git hook then refuses a commit that adds a comment, and a sweep removes the comments already there.
+Code should read without prose: intent goes in names, types, tests and the commit message.
+
+This is the Hermes-native direction of the Claude Code plugin
+[`Pikago-hub/no-comments`](https://github.com/Pikago-hub/no-comments) (MIT) — same
+`.no-comments.json` config keys, rebuilt for Hermes with stdlib Python and a pre-commit hook: no Bun,
+no Claude Code hooks, no GitHub Action.
+
+## Files
+
+```
+SKILL.md                     what the agent reads (rule, adopt, sweep)
+scripts/no_comments.py       check / sweep / install-hook (stdlib Python)
+tests/test_no_comments.py    15 tests
+references/policy.md         glossary and the exact definition of "added"
+```
+
+## Use
+
+```bash
+echo '{"mode": "diff"}' > .no-comments.json
+python3 scripts/no_comments.py install-hook --repo .
+python3 scripts/no_comments.py sweep --repo .          # dry run
+python3 scripts/no_comments.py sweep --repo . --apply  # then set mode to "absolute"
+```
+
+`check --repo <dir> --staged` is what the hook runs; `--all` checks the whole tree.
+
+## `.no-comments.json`
+
+| key | default | meaning |
+| --- | --- | --- |
+| `mode` | `"diff"` | `diff`: only comments the change adds. `absolute`: every comment in a file the change touches. |
+| `directives` | `[]` | extra regexes (matched against the comment text) for this repo's tool directives |
+| `exempt` | `[]` | path patterns skipped: `db/migrations/*.sql`, `src/generated/`, `*.min.js` |
+
+Tool directives (`# noqa`, `eslint-disable`, `@ts-expect-error`, shebangs, encoding lines, migration
+markers) are always allowed.
+
+## Limits
+
+- JS regex literals (`/a\/b/`) are not parsed; a `//` inside one can be read as a comment.
+- First-line shebang and directive detection come from the comment text; a directive with an unusual
+  shape goes in `directives`.
+- `--no-verify` bypasses a git hook. Only a CI check cannot be skipped.
+
+## Install as a skill
+
+```bash
+ln -s "$PWD" ~/.hermes/skills/software-development/no-comments
+```
