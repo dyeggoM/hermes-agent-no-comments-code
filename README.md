@@ -40,6 +40,24 @@ python3 scripts/no_comments.py sweep --repo . --apply  # then set mode to "absol
 Tool directives (`# noqa`, `eslint-disable`, `@ts-expect-error`, shebangs, encoding lines, migration
 markers) are always allowed.
 
+## Credits
+
+Standing on work from these repositories:
+
+- [Pikago-hub/no-comments](https://github.com/Pikago-hub/no-comments) @ `88dc7d0` (MIT) — the policy
+  vocabulary (Comment, Tool directive, Exempt file, Diff mode, Absolute mode, Sweep), the
+  `.no-comments.json` shape (`mode`, `directives`, `exempt`), the default tool-directive list and the
+  rule that a comment counts as added when its text appears more often after the change. This repo
+  re-implements that design in stdlib Python for Hermes, with a git pre-commit hook instead of
+  Claude Code hooks and a GitHub Action.
+- [backnotprop/pstack](https://github.com/backnotprop/pstack) @ `b18b90c` (MIT) — its `no-comments`
+  skill, reviewed as an alternative (subagent-driven review) before choosing the hook + sweep shape.
+- [noah4520/concise-comments](https://github.com/noah4520/concise-comments) and
+  [benchshot/tidy-comms](https://github.com/benchshot/tidy-comms) — other comment-policy skills
+  surveyed when deciding what to keep and what to leave out.
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) — the `SKILL.md` format this skill
+  follows, and the symlink install convention.
+
 ## Limits
 
 - JS regex literals (`/a\/b/`) are not parsed; a `//` inside one can be read as a comment.
