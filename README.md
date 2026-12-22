@@ -29,6 +29,10 @@ python3 scripts/no_comments.py sweep --repo . --apply  # then set mode to "absol
 
 `check --repo <dir> --staged` is what the hook runs; `--all` checks the whole tree.
 
+`install-hook` follows `core.hooksPath` when the repo sets one, and chains an existing foreign
+`pre-commit` hook as `pre-commit.chained` (run first) instead of overwriting it — so it coexists with
+the `code-inventory` refresh hook.
+
 ## `.no-comments.json`
 
 | key | default | meaning |
