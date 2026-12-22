@@ -177,6 +177,30 @@ class Sweep(unittest.TestCase):
         self.assertIn('"a//b"', out)
         self.assertGreaterEqual(n, 3)
 
+    def test_indented_comment_line_keeps_indentation(self):
+        src = "def f():\n    # note\n    return 1\n"
+        out, n = nc.strip_file(src, "python", [])
+        self.assertEqual(out, "def f():\n    return 1\n")
+        compile(out, "x", "exec")
+
+    def test_docstring_only_block_becomes_pass(self):
+        src = 'def f():\n    """doc"""\n'
+        out, n = nc.strip_file(src, "python", [])
+        self.assertEqual(out, "def f():\n    pass\n")
+        compile(out, "x", "exec")
+
+    def test_class_docstring_with_body_is_removed(self):
+        src = 'class A:\n    """doc"""\n    x = 1\n'
+        out, n = nc.strip_file(src, "python", [])
+        self.assertEqual(out, "class A:\n    x = 1\n")
+        compile(out, "x", "exec")
+
+    def test_triple_quoted_argument_is_not_a_docstring(self):
+        src = 'def f(conn):\n    conn.executescript(\n        """\n        CREATE TABLE t (id INTEGER);\n        """\n    )\n'
+        out, n = nc.strip_file(src, "python", [])
+        self.assertIn("CREATE TABLE t", out)
+        compile(out, "x", "exec")
+
     def test_sweep_dry_run_then_apply(self):
         tmp = Path(tempfile.mkdtemp())
         git(tmp, "init", "-q", "-b", "main")
