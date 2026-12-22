@@ -133,6 +133,39 @@ class Gate(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
+    def test_hookspath_is_honoured(self):
+        git(self.repo, "config", "core.hooksPath", ".githooks")
+        r = self.run_cli("install-hook")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.repo / ".githooks" / "pre-commit").exists())
+        self.assertFalse((self.repo / ".git" / "hooks" / "pre-commit").exists())
+        (self.repo / "a.py").write_text("x = 1\n# bad\n")
+        git(self.repo, "add", "a.py")
+        r = git(self.repo, "commit", "-qm", "try")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no-comments", r.stdout + r.stderr)
+
+    def test_existing_hook_is_chained(self):
+        hooks = self.repo / ".git" / "hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        other = hooks / "pre-commit"
+        other.write_text("#!/bin/sh\necho inventory-hook-ran\n")
+        other.chmod(0o755)
+        r = self.run_cli("install-hook")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((hooks / "pre-commit.chained").exists())
+        (self.repo / "a.py").write_text("x = 1  # noqa: E501\n")
+        git(self.repo, "add", "a.py")
+        r = git(self.repo, "commit", "-qm", "directive")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("inventory-hook-ran", r.stdout + r.stderr)
+        (self.repo / "a.py").write_text("x = 1\n# comment\n")
+        git(self.repo, "add", "a.py")
+        r = git(self.repo, "commit", "-qm", "comment")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("inventory-hook-ran", r.stdout + r.stderr)
+
+
 class Sweep(unittest.TestCase):
     def test_strip_keeps_strings_and_directives(self):
         src = 'u = "http://x # y"\n# gone\nx = 1  # trailing\nx = 2  # noqa: E501\ndef f():\n    """doc"""\n    return "a//b"\n'

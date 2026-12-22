@@ -346,22 +346,38 @@ def cmd_sweep(args) -> int:
     return 0
 
 
+def hooks_dir(repo: Path) -> Path:
+    r = subprocess.run(["git", "-C", str(repo), "rev-parse", "--git-path", "hooks"], capture_output=True, text=True)
+    if r.returncode == 0 and r.stdout.strip():
+        p = Path(r.stdout.strip())
+        return p if p.is_absolute() else repo / p
+    return repo / ".git" / "hooks"
+
+
 def cmd_install_hook(args) -> int:
     repo = Path(args.repo).resolve()
     script = Path(__file__).resolve()
-    hooks = repo / ".git" / "hooks"
+    hooks = hooks_dir(repo)
     hooks.mkdir(parents=True, exist_ok=True)
     hook = hooks / "pre-commit"
-    line = f'exec "{sys.executable}" "{script}" check --repo "{repo}" --staged --require-config'
-    body = "#!/bin/sh\n# no-comments gate\n" + line + "\n"
-    if hook.exists() and not args.force:
-        existing = hook.read_text()
-        if "no-comments gate" in existing:
-            hook.write_text(body)
-            print(f"no-comments: hook refreshed ({hook})")
-            return 0
-        print(f"no-comments: {hook} exists and was not written by this tool; use --force", file=sys.stderr)
-        return 1
+    chained = hooks / "pre-commit.chained"
+    ours = hook.exists() and "no-comments gate" in hook.read_text(errors="ignore")
+    if hook.exists() and not ours:
+        if args.force:
+            hook.unlink()
+        elif chained.exists():
+            print(f"no-comments: {hook} is foreign and {chained.name} already exists; remove it or use --force", file=sys.stderr)
+            return 1
+        else:
+            hook.replace(chained)
+            print(f"no-comments: existing hook kept as {chained.name} and chained")
+    body = (
+        "#!/bin/sh\n"
+        "# no-comments gate\n"
+        "here=$(cd \"$(dirname \"$0\")\" && pwd)\n"
+        'if [ -x "$here/pre-commit.chained" ]; then "$here/pre-commit.chained" "$@" || exit $?; fi\n'
+        f'exec "{sys.executable}" "{script}" check --repo "{repo}" --staged --require-config\n'
+    )
     hook.write_text(body)
     hook.chmod(0o755)
     print(f"no-comments: hook installed ({hook})")

@@ -1,7 +1,7 @@
 ---
 name: no-comments
 description: "Write no code comments; a gate and sweep enforce it."
-version: 0.1.0
+version: 0.1.1
 author: Diego Morales, Hermes Agent
 license: MIT
 platforms: [linux, macos]
@@ -52,7 +52,7 @@ python3 scripts/no_comments.py check --repo <repo> --staged      # gate: comment
 python3 scripts/no_comments.py check --repo <repo> --all         # every tracked file (absolute mode)
 python3 scripts/no_comments.py sweep --repo <repo>               # dry run: what it would remove
 python3 scripts/no_comments.py sweep --repo <repo> --apply       # remove them
-python3 scripts/no_comments.py install-hook --repo <repo>        # install .git/hooks/pre-commit
+python3 scripts/no_comments.py install-hook --repo <repo>        # install the pre-commit gate where git looks (core.hooksPath aware)
 ```
 
 Exit codes: `check` returns 1 on violations, 0 clean; `sweep` returns 0 after reporting; `check`
@@ -68,6 +68,9 @@ without `.no-comments.json` prints `skipped` and returns 0 unless `--require-con
    `directives` are extra regexes for this repo's allowed tool directives; `exempt` lists paths
    nobody edits by hand (`db/migrations/*.sql`, `src/generated/`).
 2. `install-hook --repo <repo>` so `git commit` runs the gate.
+   It writes into `core.hooksPath` when the repo sets one (the `code-inventory` pre-commit
+   template does) and, if a different pre-commit hook is already there, keeps it as
+   `pre-commit.chained` and runs it first.
 3. Run `sweep --repo <repo>` (dry run), read the list, then `--apply`, and switch `mode` to
    `absolute` once the tree is clean. Include the rule in the repo's `AGENTS.md` so future agents
    know it before their first edit.

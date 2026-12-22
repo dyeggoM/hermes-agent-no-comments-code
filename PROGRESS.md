@@ -14,6 +14,7 @@ Status: **v0.1.0, local repo, tests green (15/15), not installed in profiles yet
   `check --all` prints `clean`.
 
 ## Roadmap
+- [x] v0.1.1 — install-hook honours core.hooksPath and chains an existing pre-commit hook.
 - [ ] v0.2 — CI workflow template (`no-comments.yml`) for repos where `--no-verify` must not win.
 - [ ] v0.2 — test re-anchoring on sweep: find tests that assert a comment's text and point them at code.
 - [ ] v0.3 — JS regex literals and template literal `${}` in the scanner (known false positive).
