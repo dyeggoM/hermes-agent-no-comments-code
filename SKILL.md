@@ -1,7 +1,7 @@
 ---
 name: no-comments
 description: "Write no code comments; a gate and sweep enforce it."
-version: 0.1.1
+version: 0.1.2
 author: Diego Morales, Hermes Agent
 license: MIT
 platforms: [linux, macos]
