@@ -66,6 +66,7 @@ def scan(text: str, family: str) -> list[tuple[int, int, str]]:
     triple = spec["triple"]
     spans = []
     i, n = 0, len(text)
+    depth = 0
 
     def line_start(idx: int) -> int:
         k = text.rfind("\n", 0, idx)
@@ -79,7 +80,7 @@ def scan(text: str, family: str) -> list[tuple[int, int, str]]:
             q = text[i:i + 3]
             j = text.find(q, i + 3)
             end = n if j == -1 else j + 3
-            if standalone(i):
+            if standalone(i) and depth == 0:
                 spans.append((i, end, text[i + 3:end - 3 if j != -1 else end]))
             i = end
             continue
@@ -99,6 +100,10 @@ def scan(text: str, family: str) -> list[tuple[int, int, str]]:
                 j += 1
             i = j
             continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth = max(0, depth - 1)
         hit = False
         for lm in line_markers:
             if text.startswith(lm, i):
@@ -188,7 +193,7 @@ def git(repo: Path, *args: str) -> str:
 
 
 def show_blob(repo: Path, ref: str, path: str) -> str | None:
-    r = subprocess.run(["git", "-C", str(repo), "show", f"{ref}:{path}"], capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", str(repo), "show", f"{ref}:{path}"], capture_output=True, text=True, errors="replace")
     return r.stdout if r.returncode == 0 else None
 
 
@@ -283,26 +288,49 @@ def cmd_check(args) -> int:
 
 
 def strip_file(text: str, family: str, extra) -> tuple[str, int]:
-    spans = [(s, e) for s, e, inner in scan(text, family) if not is_directive(inner, extra)]
+    spans = [(s, e, inner) for s, e, inner in scan(text, family) if not is_directive(inner, extra)]
     if not spans:
         return text, 0
-    out = []
-    pos = 0
-    removed = 0
-    for s, e in spans:
-        out.append(text[pos:s])
+    info = []
+    for s, e, inner in spans:
         ls = text.rfind("\n", 0, s) + 1
         le = text.find("\n", e)
         le = len(text) if le == -1 else le
         before = text[ls:s].strip()
         after = text[e:le].strip()
-        if before == "" and after == "":
-            out.append("")
+        info.append((s, e, ls, le, before == "" and after == "", inner))
+    removed_ranges = [(ls, le) for _, _, ls, le, full, _ in info if full]
+
+    def next_code_line(start: int) -> str | None:
+        i = start
+        n = len(text)
+        while i < n:
+            j = text.find("\n", i)
+            j = n if j == -1 else j
+            if not any(rl <= i <= re_ for rl, re_ in removed_ranges):
+                line = text[i:j]
+                if line.strip():
+                    return line
+            i = j + 1
+        return None
+
+    out = []
+    pos = 0
+    removed = 0
+    for s, e, ls, le, full, inner in info:
+        out.append(text[pos:ls] if full else text[pos:s])
+        if full:
+            keep_as_pass = False
+            if family == "python" and text.startswith(('"""', "'''"), s):
+                indent = text[ls:s]
+                nxt = next_code_line(le + 1 if le < len(text) else len(text))
+                if nxt is None or len(nxt) - len(nxt.lstrip(" \t")) < len(indent):
+                    keep_as_pass = True
+            out.append(text[ls:s] + "pass" + ("\n" if le < len(text) else "") if keep_as_pass else "")
             pos = le + 1 if le < len(text) else len(text)
-            removed += 1
         else:
             pos = e
-            removed += 1
+        removed += 1
     out.append(text[pos:])
     text2 = "".join(out)
     text2 = re.sub(r"[ \t]+(\n|$)", r"\1", text2) if spans else text2
