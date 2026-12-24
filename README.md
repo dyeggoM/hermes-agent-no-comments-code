@@ -14,7 +14,7 @@ no Claude Code hooks, no GitHub Action.
 ```
 SKILL.md                     what the agent reads (rule, adopt, sweep)
 scripts/no_comments.py       check / sweep / install-hook (stdlib Python)
-tests/test_no_comments.py    15 tests
+tests/test_no_comments.py    24 tests
 references/policy.md         glossary and the exact definition of "added"
 ```
 
@@ -65,6 +65,9 @@ Standing on work from these repositories:
 ## Limits
 
 - JS regex literals (`/a\/b/`) are not parsed; a `//` inside one can be read as a comment.
+- Shell `#` opens a comment only at the start of a word or after whitespace/operator, never inside
+  a parameter expansion such as `${ref#origin/}`.
+- `.vue` files are scanned as HTML plus `//` and `/* */` inside `<script ...>...</script>` blocks.
 - First-line shebang and directive detection come from the comment text; a directive with an unusual
   shape goes in `directives`.
 - `--no-verify` bypasses a git hook. Only a CI check cannot be skipped.

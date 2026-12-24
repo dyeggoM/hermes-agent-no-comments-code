@@ -16,6 +16,7 @@ FAMILIES = {
     "sql": {"line": ("--",), "block": (("/*", "*/"),), "triple": False},
     "lua": {"line": ("--",), "block": (), "triple": False},
     "html": {"line": (), "block": (("<!--", "-->"),), "triple": False},
+    "shell": {"line": ("#",), "block": (), "triple": False, "shell": True},
 }
 
 EXT_FAMILY = {
@@ -27,9 +28,9 @@ EXT_FAMILY = {
     ".dart": "slash", ".groovy": "slash", ".gradle": "slash", ".proto": "slash",
     ".css": "css", ".scss": "css", ".less": "css",
     ".sql": "sql", ".lua": "lua",
-    ".html": "html", ".htm": "html", ".xml": "html", ".vue": "html", ".svelte": "html",
+    ".html": "html", ".htm": "html", ".xml": "html", ".vue": "vue", ".svelte": "html",
     ".svg": "html", ".xaml": "html",
-    ".sh": "hash", ".bash": "hash", ".zsh": "hash", ".rb": "hash", ".pl": "hash",
+    ".sh": "shell", ".bash": "shell", ".zsh": "shell", ".rb": "hash", ".pl": "hash",
     ".r": "hash", ".yml": "hash", ".yaml": "hash", ".toml": "hash", ".ini": "hash",
     ".cfg": "hash", ".conf": "hash", ".mk": "hash", ".tf": "hash", ".hcl": "hash",
     ".ps1": "hash", ".nix": "hash", ".awk": "hash", ".dockerfile": "hash",
@@ -60,13 +61,41 @@ def family_of(path: Path) -> str | None:
     return EXT_FAMILY.get(path.suffix.lower())
 
 
+SHELL_WORD_BREAK = set(" \t\r\n;&|()<>`{}")
+VUE_SCRIPT_OPEN = re.compile(r"<script\b[^>]*>", re.IGNORECASE)
+VUE_SCRIPT_CLOSE = re.compile(r"</script\s*>", re.IGNORECASE)
+
+
+def _offset(spans, base):
+    return [(s + base, e + base, inner) for s, e, inner in spans]
+
+
+def scan_vue(text: str) -> list[tuple[int, int, str]]:
+    spans = []
+    pos = 0
+    for m in VUE_SCRIPT_OPEN.finditer(text):
+        if m.start() < pos:
+            continue
+        spans.extend(_offset(scan(text[pos:m.start()], "html"), pos))
+        close = VUE_SCRIPT_CLOSE.search(text, m.end())
+        body_end = close.start() if close else len(text)
+        spans.extend(_offset(scan(text[m.end():body_end], "slash"), m.end()))
+        pos = close.end() if close else len(text)
+    spans.extend(_offset(scan(text[pos:], "html"), pos))
+    return spans
+
+
 def scan(text: str, family: str) -> list[tuple[int, int, str]]:
+    if family == "vue":
+        return scan_vue(text)
     spec = FAMILIES[family]
     line_markers, block_markers = spec["line"], spec["block"]
     triple = spec["triple"]
+    shell = spec.get("shell", False)
     spans = []
     i, n = 0, len(text)
     depth = 0
+    param_depth = 0
 
     def line_start(idx: int) -> int:
         k = text.rfind("\n", 0, idx)
@@ -83,6 +112,14 @@ def scan(text: str, family: str) -> list[tuple[int, int, str]]:
             if standalone(i) and depth == 0:
                 spans.append((i, end, text[i + 3:end - 3 if j != -1 else end]))
             i = end
+            continue
+        if shell and text.startswith("${", i):
+            param_depth += 1
+            i += 2
+            continue
+        if shell and param_depth > 0 and text[i] == "}":
+            param_depth -= 1
+            i += 1
             continue
         c = text[i]
         if c in ('"', "'") or (c == "`"):
@@ -107,6 +144,8 @@ def scan(text: str, family: str) -> list[tuple[int, int, str]]:
         hit = False
         for lm in line_markers:
             if text.startswith(lm, i):
+                if shell and (param_depth > 0 or not (i == 0 or text[i - 1] in SHELL_WORD_BREAK)):
+                    continue
                 j = text.find("\n", i)
                 end = n if j == -1 else j
                 spans.append((i, end, text[i + len(lm):end]))
@@ -199,13 +238,19 @@ def show_blob(repo: Path, ref: str, path: str) -> str | None:
 
 def changed_files(repo: Path, mode: str) -> list[tuple[str, str, str]]:
     if mode == "staged":
-        out = git(repo, "diff", "--cached", "--name-status", "--diff-filter=ACMR")
+        out = git(repo, "diff", "--cached", "--name-status", "-M", "--diff-filter=ACMR")
         base = "HEAD"
     else:
-        out = git(repo, "diff", "--name-status", "--diff-filter=ACMR")
+        out = git(repo, "diff", "--name-status", "-M", "--diff-filter=ACMR")
         base = "HEAD"
     rows = [l.split("\t") for l in out.splitlines() if l.strip()]
-    return [(r[1], base, "index" if mode == "staged" else "worktree") for r in rows if len(r) >= 2]
+    result = []
+    for r in rows:
+        if len(r) < 2:
+            continue
+        path = r[-1] if r[0][:1] in ("R", "C") else r[1]
+        result.append((path, base, "index" if mode == "staged" else "worktree"))
+    return result
 
 
 def read_new(repo: Path, path: str, where: str) -> str | None:
