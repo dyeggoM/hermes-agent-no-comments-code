@@ -165,6 +165,46 @@ class Gate(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("inventory-hook-ran", r.stdout + r.stderr)
 
+    def test_shell_hash_in_parameter_expansion_is_not_a_comment(self):
+        script = self.repo / "branch.sh"
+        body = "branch=${ref#origin/}\nfor x in ${list# }; do\n  echo \"$x\"\ndone\n"
+        script.write_text(body)
+        git(self.repo, "add", "branch.sh")
+        r = self.run_cli("check", "--staged")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        src = body + "x=1 # nota\n"
+        out, n = nc.strip_file(src, "shell", [])
+        self.assertIn("${ref#origin/}", out)
+        self.assertIn("${list# }", out)
+        self.assertNotIn("nota", out)
+        script.write_text(src)
+        git(self.repo, "add", "branch.sh")
+        r = self.run_cli("check", "--staged")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("nota", r.stdout)
+
+    def test_vue_script_comments_are_detected(self):
+        (self.repo / "Card.vue").write_text(
+            "<template>\n  <!-- template note -->\n</template>\n"
+            "<script setup>\n// script note\n</script>\n"
+        )
+        git(self.repo, "add", "Card.vue")
+        r = self.run_cli("check", "--staged")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("script note", r.stdout)
+        self.assertIn("template note", r.stdout)
+
+    def test_rename_checks_new_path(self):
+        (self.repo / "a.ts").write_text("export const a = 1;\n")
+        git(self.repo, "add", "a.ts")
+        git(self.repo, "commit", "-qm", "add a.ts")
+        git(self.repo, "mv", "a.ts", "b.ts")
+        (self.repo / "b.ts").write_text("export const a = 1;\n// nuevo\n")
+        git(self.repo, "add", "b.ts")
+        r = self.run_cli("check", "--staged")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("nuevo", r.stdout)
+
 
 class Sweep(unittest.TestCase):
     def test_strip_keeps_strings_and_directives(self):

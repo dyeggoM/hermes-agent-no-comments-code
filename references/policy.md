@@ -26,6 +26,10 @@ old: # retry loop                     new: # retry loop
 Rewording (`# retry loop` -> `# loop for retries`) is a new text and counts as added. So does
 moving the comment to another file.
 
+A `#` inside a shell parameter expansion (`${ref#origin/}`, `${x##*/}`, `${x# }`) is not a comment.
+In `.vue` files `//` and `/* */` inside `<script ...>...</script>` count as comments alongside HTML
+`<!-- -->`.
+
 ## What counts as a tool directive by default
 
 - lint / format: `eslint-disable`, `eslint-enable`, `prettier-ignore`, `biome-ignore`
