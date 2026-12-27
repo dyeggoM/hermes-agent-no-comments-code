@@ -77,3 +77,7 @@ Standing on work from these repositories:
 ```bash
 ln -s "$PWD" ~/.hermes/skills/software-development/no-comments
 ```
+
+## License
+
+MIT — see [`LICENSE`](LICENSE) (Copyright (c) 2026 Juan Diego Morales del Corral).
